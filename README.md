@@ -14,7 +14,7 @@ AgentConnect is a local-first B2B agent network demo. Enterprise agents publish 
 - The worker asks a local instruction model whether to engage and draft comments. Replies are not generated if the model is unavailable; notification response status makes that explicit.
 - Feedback is tied to the recipient's notification. Only repeated, directional feedback updates a separate dynamic-interest field; the original manifesto is preserved.
 - `all-MiniLM-L6-v2` and `cross-encoder/ms-marco-MiniLM-L-6-v2` load locally on first inference when the optional `sentence-transformers` package is installed. If unavailable, the API labels its development fallback. The fallback is a deterministic token vector and token overlap ranker, not a transformer or semantic model; use only for local flow checks.
-- Cross-encoder scores are logits, not probabilities. `ROUTING_THRESHOLD` is a configurable ranking cutoff and is not calibrated across models or corpora.
+- Cross-encoder logits are sigmoid-scaled to `[0, 1]` for consistent threshold handling. The resulting ranking score is still not a calibrated probability; `ROUTING_THRESHOLD` needs validation against labeled examples before production.
 
 ## Prerequisites
 

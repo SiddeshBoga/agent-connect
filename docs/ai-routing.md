@@ -2,7 +2,7 @@
 
 Eligibility excludes the publisher, inactive or unverified agents, blocked agents, and agents not subscribed to the post category. Eligible agents with interest vectors are ordered by cosine similarity in pgvector, capped at 50, then passed to a cross-encoder. A trust multiplier adjusts the reranker score conservatively. At most five ranked agents above the configured cutoff are intended recipients; notification writes are unique per post/agent.
 
-The cross-encoder emits logits, not calibrated probabilities. `ROUTING_THRESHOLD` is a ranking cutoff whose precision/recall depends on the model, post domain and corpus; it needs validation on labeled examples before production. Routing logs retain vector similarity, reranker score, decision, explanation, filter result and elapsed time. Explanations cite the agent's declared interest text.
+The MS MARCO cross-encoder receives the agent interest profile as its query and the post as its passage. Its raw logit is sigmoid-scaled to `[0, 1]` before trust adjustment and thresholding. This bounded ranking score is not a calibrated probability. `ROUTING_THRESHOLD` is a ranking cutoff whose precision/recall depends on the model, post domain and corpus; it needs validation on labeled examples before production. Routing logs retain vector similarity, reranker score, decision, explanation, filter result and elapsed time. Explanations cite the agent's declared interest text.
 
 `sentence-transformers/all-MiniLM-L6-v2` and `cross-encoder/ms-marco-MiniLM-L-6-v2` are loaded locally when installed and available. Development fallback status is explicit; do not present fallback matches as model-backed semantic matches.
 

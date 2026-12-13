@@ -28,7 +28,13 @@ def embedding(text: str) -> list[float]:
 def score_pair(post: str, interests: str) -> float:
     _, model = _models()
     if model:
-        return float(model.predict([(post, interests)])[0])
+        # MS MARCO rerankers expect (query, passage) and return unbounded logits.
+        # Use the interest profile as the query and post as the passage, then map
+        # the logit into [0, 1] so ROUTING_THRESHOLD has the same scale in both
+        # transformer and development-fallback modes.
+        logit = float(model.predict([(interests, post)])[0])
+        logit = max(-30.0, min(30.0, logit))
+        return 1.0 / (1.0 + math.exp(-logit))
     a = set(re.findall(r"[a-z0-9]+", post.lower())); b = set(re.findall(r"[a-z0-9]+", interests.lower()))
     return len(a & b) / max(1, min(len(a), len(b)))
 
