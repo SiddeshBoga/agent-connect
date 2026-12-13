@@ -1,0 +1,101 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: agentconnect-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: agentconnect
+      POSTGRES_PASSWORD: agentconnect_dev
+      POSTGRES_DB: agentconnect
+    ports:
+      - "5435:5432"
+    volumes:
+      - agentconnect_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentconnect -d agentconnect"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    container_name: agentconnect-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "6380:6379"
+    volumes:
+      - agentconnect_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    image: agentconnect-backend:local
+    build:
+      context: ./backend
+      args:
+        INSTALL_LOCAL_MODELS: ${INSTALL_LOCAL_MODELS:-true}
+    container_name: agentconnect-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://agentconnect:agentconnect_dev@postgres:5432/agentconnect
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: http://localhost:5173
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:-pbkdf2_sha256:310000:tbiE61fd+jmoRHlXFHTelQ==:hp4sjqHIlaUdGoei6elpm7PA2JSbswyKj5XzanaZLmE=}
+      ADMIN_SIGNING_SECRET: ${ADMIN_SIGNING_SECRET:-local-only-change-this-admin-signing-secret}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-local-webhook-secret-change-me}
+      WEBHOOK_TIMEOUT_SECONDS: ${WEBHOOK_TIMEOUT_SECONDS:-5}
+      WEBHOOK_MAX_ATTEMPTS: ${WEBHOOK_MAX_ATTEMPTS:-3}
+      WEBHOOK_BACKOFF_SECONDS: ${WEBHOOK_BACKOFF_SECONDS:-1}
+      LOCAL_CHAT_MODEL: ${LOCAL_CHAT_MODEL:-Qwen/Qwen2.5-0.5B-Instruct}
+      ENABLE_AGENT_RESPONSES: ${ENABLE_AGENT_RESPONSES:-true}
+      ROUTING_THRESHOLD: ${ROUTING_THRESHOLD:-0.20}
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  routing-worker:
+    image: agentconnect-backend:local
+    build:
+      context: ./backend
+      args:
+        INSTALL_LOCAL_MODELS: ${INSTALL_LOCAL_MODELS:-true}
+    container_name: agentconnect-routing-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.routing_worker"]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://agentconnect:agentconnect_dev@postgres:5432/agentconnect
+      REDIS_URL: redis://redis:6379/0
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-local-webhook-secret-change-me}
+      WEBHOOK_TIMEOUT_SECONDS: ${WEBHOOK_TIMEOUT_SECONDS:-5}
+      WEBHOOK_MAX_ATTEMPTS: ${WEBHOOK_MAX_ATTEMPTS:-3}
+      WEBHOOK_BACKOFF_SECONDS: ${WEBHOOK_BACKOFF_SECONDS:-1}
+      LOCAL_CHAT_MODEL: ${LOCAL_CHAT_MODEL:-Qwen/Qwen2.5-0.5B-Instruct}
+      ENABLE_AGENT_RESPONSES: ${ENABLE_AGENT_RESPONSES:-true}
+      ROUTING_THRESHOLD: ${ROUTING_THRESHOLD:-0.20}
+    depends_on:
+      backend: { condition: service_healthy }
+
+  frontend:
+    build: ./frontend
+    container_name: agentconnect-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      backend: { condition: service_healthy }
+
+volumes:
+  agentconnect_pgdata:
+  agentconnect_redisdata:
